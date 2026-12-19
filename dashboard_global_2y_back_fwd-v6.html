@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisis 4 Liga Eropa + UEFA (UCL/UEL/UECL) — Dashboard OCR (v6)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-white">Dashboard 4 Liga Eropa + UEFA</h1>
+        <p class="text-xs text-slate-400">Premier League · Serie A · La Liga · Bundesliga · Champions · Europa · Conference</p>
+      </div>
+            <div class="flex flex-wrap gap-2">
+        <button id="tab-overview" onclick="switchTab('overview')" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 text-white">Ringkasan</button>
+        <button id="tab-3days" onclick="switchTab('3days')" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Hari Ini · Besok · Lusa</button>
+        <button id="tab-upload" onclick="switchTab('upload')" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">📷 Upload Batch OCR</button>
+        <button id="tab-ocr-summary" onclick="switchTab('ocr-summary')" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">📊 Summary &amp; Rekom</button>
+        <button id="tab-all" onclick="switchTab('all')" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Semua Jadwal</button>
+        <a href="https://www.bola.com/sepakbola" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25">📰 Bola.com</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Total Pertandingan</div>
+        <div class="text-2xl font-bold text-white mt-1" id="kpi-total">136</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Selesai / Akan Datang</div>
+        <div class="text-2xl font-bold text-emerald-400 mt-1"><span id="kpi-done">55</span> <span class="text-slate-500 text-base">/</span> <span class="text-amber-400" id="kpi-up">81</span></div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Total Gol (Laga Selesai)</div>
+        <div class="text-2xl font-bold text-indigo-400 mt-1" id="kpi-goals">202</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Rata-rata Gol / Laga</div>
+        <div class="text-2xl font-bold text-sky-400 mt-1" id="kpi-avg">3.67</div>
+      </div>
+    </section>
+
+    <!-- OVERVIEW TAB -->
+    <section id="view-overview" class="space-y-6">
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold text-slate-200 mb-4">Jumlah Pertandingan per Liga &amp; Status</h2>
+          <canvas id="chartStatus" height="220"></canvas>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold text-slate-200 mb-4">Rata-rata Gol per Pertandingan</h2>
+          <canvas id="chartGoals" height="220"></canvas>
+        </div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-sm font-semibold text-slate-200 mb-4">Proporsi Hasil Pertandingan (Home / Seri / Away)</h2>
+        <canvas id="chartOutcomes" height="100"></canvas>
+      </div>
+    </section>
+
+    <!-- 3 DAYS TAB -->
+    <section id="view-3days" class="hidden space-y-5">
+      <div class="bg-amber-950/40 border border-amber-800/50 rounded-xl p-4 text-xs text-amber-200">
+        <strong>Catatan:</strong> Persentase Menang/Seri/Kalah menggabungkan <strong>performa klub (Excel)</strong> + <strong>referensi Rank FIFA negara asal liga</strong> (atau <strong>odds yang kamu upload</strong>). <em>Catatan: FIFA meranking tim nasional, bukan klub. Untuk Champions/Europa/Conference League berisi data template yang siap kamu update pakai OCR Odds &amp; Skor.</em>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="day-2026-12-19" onclick="renderDay('2026-12-19')" class="day-btn px-4 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white">Hari Ini (Sabtu, 19 Des)</button>
+        <button id="day-2026-12-20" onclick="renderDay('2026-12-20')" class="day-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Besok (Minggu, 20 Des)</button>
+        <button id="day-2026-12-21" onclick="renderDay('2026-12-21')" class="day-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Lusa (Senin, 21 Des)</button>
+      </div>
+      <div id="day-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+        <!-- UPLOAD BATCH OCR TAB (TANPA PILIH PERTANDINGAN) -->
+    <section id="view-upload" class="hidden space-y-6">
+      <div class="bg-indigo-950/40 border border-indigo-800/60 rounded-xl p-4 text-xs text-indigo-200 flex flex-wrap items-center justify-between gap-2">
+        <span><strong>Batch OCR Tanpa Pilih Pertandingan:</strong> Upload 1 atau banyak screenshot sekaligus. Sistem otomatis mencocokkan nama klub, membaca odds/skor/HDC/O-U per baris, mengupdate jadwal, dan mengisi tab <strong>Summary &amp; Rekom</strong>.</span>
+        <div class="flex gap-2">
+          <button onclick="clearOcrBatch()" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs">Kosongkan Hasil OCR</button>
+          <button onclick="resetLocalData()" class="px-3 py-1 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-200 border border-rose-700 text-xs">Reset Data Lokal</button>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-white">1. Upload Batch Odds / Pasaran (Multi-Laga)</h2>
+            <span class="px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800 text-[11px]">Auto-Match</span>
+          </div>
+          <p class="text-xs text-slate-400">Pilih 1 atau beberapa gambar sekaligus. Format baris: <code>Home vs Away 1.85 3.50 4.20</code>, opsional <code>HDC -0.5</code> &amp; <code>O/U 2.5</code>.</p>
+          <label class="block">
+            <input type="file" id="input-batch-odds" accept="image/*" multiple onchange="handleBatchUpload(event, 'odds')"
+              class="block w-full text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer" />
+          </label>
+          <div id="status-batch-odds" class="text-xs text-slate-400">Belum ada gambar odds diunggah.</div>
+          <details class="text-[11px] text-slate-500">
+            <summary class="cursor-pointer hover:text-slate-300">Teks mentah OCR Odds</summary>
+            <pre id="raw-batch-odds" class="mt-2 p-2 bg-slate-950 rounded border border-slate-800 whitespace-pre-wrap max-h-36 overflow-y-auto"></pre>
+          </details>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-white">2. Upload Batch Skor / Hasil (Multi-Laga)</h2>
+            <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 text-[11px]">Auto-Update</span>
+          </div>
+          <p class="text-xs text-slate-400">Pilih 1 atau beberapa gambar hasil pertandingan sekaligus. Sistem otomatis mencocokkan klub &amp; mengubah status menjadi <strong>Selesai</strong>.</p>
+          <label class="block">
+            <input type="file" id="input-batch-score" accept="image/*" multiple onchange="handleBatchUpload(event, 'score')"
+              class="block w-full text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer" />
+          </label>
+          <div id="status-batch-score" class="text-xs text-slate-400">Belum ada gambar skor diunggah.</div>
+          <details class="text-[11px] text-slate-500">
+            <summary class="cursor-pointer hover:text-slate-300">Teks mentah OCR Skor</summary>
+            <pre id="raw-batch-score" class="mt-2 p-2 bg-slate-950 rounded border border-slate-800 whitespace-pre-wrap max-h-36 overflow-y-auto"></pre>
+          </details>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-white">Paste Teks / Log Batch (Opsional Uji Cepat)</h3>
+          <button onclick="parseTextBatch()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white">Proses Semua Baris Sekaligus</button>
+        </div>
+        <textarea id="paste-batch-text" rows="3" placeholder="Contoh:&#10;Arsenal vs Manchester United 1.75 3.80 4.40 HDC -0.75 OU 2.75&#10;Inter Milan vs Como 1.45 4.50 6.50 HDC -1.25 OU 3.0&#10;Barcelona 3 - 1 Real Sociedad" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 font-mono"></textarea>
+      </div>
+    </section>
+
+    <section id="view-ocr-summary" class="hidden space-y-6">
+      <div class="bg-slate-900/90 border border-indigo-800/60 rounded-xl p-4 text-xs text-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <strong class="text-indigo-300">Dasar Analisis Tab Rekom:</strong>
+          <span>Probabilitas tersirat <strong>Odds OCR</strong> (1X2) + <strong>Head-to-Head (H2H) historis</strong> klub di dataset + <strong>rata-rata gol liga/H2H</strong> untuk HDC &amp; Over/Under.</span>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="generateAutoNote()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs">Auto-Draft Note</button>
+          <button onclick="copySummaryAndNote()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-xs">Copy Summary + Note</button>
+          <button onclick="downloadRekomCsv()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs">⬇ Download CSV</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Laga Terbaca OCR</div>
+          <div class="text-2xl font-bold text-indigo-400 mt-1" id="ocr-kpi-count">0</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Matched ke Jadwal</div>
+          <div class="text-2xl font-bold text-emerald-400 mt-1" id="ocr-kpi-matched">0</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Pick 1X2 Dominan</div>
+          <div class="text-lg font-bold text-blue-400 mt-1" id="ocr-kpi-1x2">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Bias Over / Under</div>
+          <div class="text-lg font-bold text-amber-400 mt-1" id="ocr-kpi-ou">-</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-800/80 text-slate-300 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Pertandingan (Auto-Match)</th>
+              <th class="px-4 py-3 text-center">1X2 / Skor</th>
+              <th class="px-4 py-3 text-center">H2H (Dataset)</th>
+              <th class="px-4 py-3 text-center">Rekomen 1X2</th>
+              <th class="px-4 py-3 text-center">Rekomen HDC</th>
+              <th class="px-4 py-3 text-center">Rekomen Over/Under</th>
+              <th class="px-4 py-3 text-center">Keyakinan</th>
+            </tr>
+          </thead>
+          <tbody id="ocr-summary-body" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+
+      <!-- INPUT CEPAT ANALISIS PROBABILITAS (1X2 + HDC % + O/U %) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Input Cepat Analisis Probabilitas (1X2 · HDC % · O/U %)</h3>
+            <p class="text-[11px] text-slate-400">Format contoh: <code class="text-indigo-300">Persija vs Persib | 1X2 70% 5% 25% | HDC -1 (60%) +1 (40%) | O/U Under 2.5 (70%) Over 2.5 (30%)</code></p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="fillExampleProbInput()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs">Isi Contoh Persija vs Persib</button>
+            <button onclick="runProbAnalysisToNote()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs">Analisis &amp; Tampilkan ke Note</button>
+          </div>
+        </div>
+        <textarea id="prob-analysis-input" rows="3" placeholder="Persija vs Persib&#10;70% 5% 25%&#10;HDC -1 (60%) +1 (40%)&#10;Under 2.5 70% Over 2.5 30%" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 font-mono focus:outline-none focus:border-emerald-500"></textarea>
+      </div>
+
+      <!-- TEXT BOX NOTE DARI HASIL SUMMARY & ANALISIS -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Hasil Analisis &amp; Note Summary</h3>
+            <p class="text-[11px] text-slate-400">Tersimpan otomatis di browser (localStorage). Hasil analisis probabilitas &amp; summary otomatis tampil di sini.</p>
+          </div>
+          <span id="note-save-status" class="text-[11px] text-emerald-400">Tersimpan otomatis</span>
+        </div>
+        <textarea id="ocr-summary-note" rows="9" oninput="saveOcrNote()" placeholder="Hasil analisis Persija vs Persib, HDC, O/U, dan catatan summary akan tampil di sini..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 font-mono leading-relaxed focus:outline-none focus:border-indigo-500"></textarea>
+      </div>
+    </section>
+
+    <!-- ALL MATCHES TAB -->
+    <section id="view-all" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+          <span><strong>Rentang Data Global (2 Thn Belakang – 2 Thn Kedepan):</strong> <code class="text-indigo-300">2024-12-19</code> s/d <code class="text-indigo-300">2028-12-19</code></span>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportMatchesJson()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">Export JSON</button>
+            <label class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer text-xs">
+              Import JSON Liga
+              <input type="file" accept=".json,application/json" onchange="importMatchesJson(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-3">
+        <select id="filter-league" onchange="renderTable()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <option value="ALL">Semua Liga (Starter Global)</option>
+          <option value="Premier League">Premier League</option>
+          <option value="Serie A">Serie A</option>
+          <option value="La Liga">La Liga</option>
+          <option value="Bundesliga">Bundesliga</option>
+          <option value="Champions League">Champions League (UCL)</option>
+          <option value="Europa League">Europa League (UEL)</option>
+          <option value="Conference League">Conference League (UECL)</option>
+          <option value="Liga 1 Indonesia">Liga 1 Indonesia</option>
+          <option value="MLS">MLS</option>
+          <option value="Brasileirão Série A">Brasileirão Série A</option>
+          <option value="Primera División (Argentina)">Primera División (Argentina)</option>
+          <option value="J1 League">J1 League</option>
+          <option value="K League 1">K League 1</option>
+          <option value="Saudi Pro League">Saudi Pro League</option>
+          <option value="Liga MX">Liga MX</option>
+          <option value="Copa Libertadores">Copa Libertadores</option>
+          <option value="Ligue 1 (Prancis)">Ligue 1 (Prancis)</option>
+          <option value="Eredivisie (Belanda)">Eredivisie (Belanda)</option>
+          <option value="Belgian Pro League (Belgia)">Belgian Pro League (Belgia)</option>
+          <option value="Liga Portugal (Portugal)">Liga Portugal (Portugal)</option>
+          <option value="Scottish Premiership">Scottish Premiership</option>
+          <option value="Süper Lig (Turki)">Süper Lig (Turki)</option>
+          <option value="Austrian Bundesliga">Austrian Bundesliga</option>
+          <option value="Swiss Super League">Swiss Super League</option>
+          <option value="Liga Profesional (Argentina)">Liga Profesional (Argentina)</option>
+          <option value="Copa Sudamericana">Copa Sudamericana</option>
+          <option value="AFC Champions League Elite">AFC Champions League Elite</option>
+          <option value="A-League Men (Australia)">A-League Men (Australia)</option>
+        </select>
+        <select id="filter-window" onchange="renderTable()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <option value="WINDOW_4Y">2 Thn Belakang &amp; Kedepan (2024–2028)</option>
+          <option value="BACK_2Y">2 Thn Belakang (2024–2026)</option>
+          <option value="FWD_2Y">2 Thn Kedepan (2026–2028)</option>
+          <option value="ALL_DATES">Semua Tanggal</option>
+        </select>
+        <select id="filter-status" onchange="renderTable()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <option value="ALL">Semua Status</option>
+          <option value="Selesai">Selesai</option>
+          <option value="Akan Datang">Akan Datang</option>
+        </select>
+        <input id="filter-search" oninput="renderTable()" type="text" placeholder="Cari klub atau stadion..." class="flex-1 min-w-[200px] bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-400" />
+        </div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-800/80 text-slate-300 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Liga</th>
+              <th class="px-4 py-3">Tanggal (WIB)</th>
+              <th class="px-4 py-3">Jam</th>
+              <th class="px-4 py-3">Pertandingan</th>
+              <th class="px-4 py-3 text-center">Skor</th>
+              <th class="px-4 py-3 text-center">Status</th>
+              <th class="px-4 py-3">Stadion</th>
+            </tr>
+          </thead>
+          <tbody id="table-body" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const INITIAL_DATA = {"matches": [{"id": 0, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-12", "waktu": "22:00", "home": "Fulham F.C.", "away": "Brentford F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "0 - 2", "status": "Selesai", "stadion": "Craven Cottage, London", "hg": 0, "ag": 2}, {"id": 1, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-12", "waktu": "22:00", "home": "Ipswich Town F.C.", "away": "Newcastle United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "0 - 3", "status": "Selesai", "stadion": "Portman Road, Ipswich", "hg": 0, "ag": 3}, {"id": 2, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-12", "waktu": "22:00", "home": "Liverpool F.C.", "away": "Leeds United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "0 - 0", "status": "Selesai", "stadion": "Anfield, Liverpool", "hg": 0, "ag": 0}, {"id": 3, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "00:30", "home": "Manchester City F.C.", "away": "Chelsea F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "3 - 3", "status": "Selesai", "stadion": "Stadion Etihad, Manchester", "hg": 3, "ag": 3}, {"id": 4, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "21:00", "home": "Brighton & Hove Albion F.C.", "away": "Everton F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "2 - 1", "status": "Selesai", "stadion": "Stadion Falmer, Brighton", "hg": 2, "ag": 1}, {"id": 5, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "21:00", "home": "Sunderland A.F.C.", "away": "Nottingham Forest F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "2 - 2", "status": "Selesai", "stadion": "Stadium of Light, Sunderland", "hg": 2, "ag": 2}, {"id": 6, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "21:00", "home": "Arsenal F.C.", "away": "AFC Bournemouth", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "4 - 1", "status": "Selesai", "stadion": "Emirates Stadium, London", "hg": 4, "ag": 1}, {"id": 7, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "23:30", "home": "Coventry City F.C.", "away": "Aston Villa F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "0 - 6", "status": "Selesai", "stadion": "Coventry Building Society Arena", "hg": 0, "ag": 6}, {"id": 8, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-14", "waktu": "02:00", "home": "Crystal Palace F.C.", "away": "Manchester United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "2 - 1", "status": "Selesai", "stadion": "Selhurst Park, London", "hg": 2, "ag": 1}, {"id": 9, "liga": "Premier League", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-15", "waktu": "03:00", "home": "Hull City A.F.C.", "away": "Tottenham Hotspur F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "2 - 0", "status": "Selesai", "stadion": "MKM Stadium, Hull", "hg": 2, "ag": 0}, {"id": 10, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "19:30", "home": "Brentford F.C.", "away": "Newcastle United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Gtech Community Stadium, Brentford", "h_pct": 34, "d_pct": 28, "a_pct": 38}, {"id": 11, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "22:00", "home": "AFC Bournemouth", "away": "Coventry City F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Vitality Stadium, Bournemouth", "h_pct": 65, "d_pct": 23, "a_pct": 12}, {"id": 12, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "22:00", "home": "Leeds United F.C.", "away": "Fulham F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Elland Road, Leeds", "h_pct": 57, "d_pct": 26, "a_pct": 17}, {"id": 13, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "22:00", "home": "Manchester City F.C.", "away": "Hull City A.F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Etihad, Manchester", "h_pct": 28, "d_pct": 26, "a_pct": 46}, {"id": 14, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "00:30", "home": "Liverpool F.C.", "away": "Tottenham Hotspur F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Anfield, Liverpool", "h_pct": 57, "d_pct": 26, "a_pct": 17}, {"id": 15, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "21:00", "home": "Sunderland A.F.C.", "away": "Crystal Palace F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Stadium of Light, Sunderland", "h_pct": 34, "d_pct": 28, "a_pct": 38}, {"id": 16, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "21:00", "home": "Brighton & Hove Albion F.C.", "away": "Ipswich Town F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Falmer, Brighton", "h_pct": 67, "d_pct": 21, "a_pct": 12}, {"id": 17, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "21:00", "home": "Nottingham Forest F.C.", "away": "Everton F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "City Ground", "h_pct": 48, "d_pct": 28, "a_pct": 24}, {"id": 18, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "23:30", "home": "Arsenal F.C.", "away": "Manchester United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Emirates Stadium, London", "h_pct": 67, "d_pct": 21, "a_pct": 12}, {"id": 19, "liga": "Premier League", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-22", "waktu": "03:00", "home": "Chelsea F.C.", "away": "Aston Villa F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Stamford Bridge, London", "h_pct": 8, "d_pct": 17, "a_pct": 75}, {"id": 20, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-26", "waktu": "19:30", "home": "Aston Villa F.C.", "away": "Leeds United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Villa Park, Birmingham", "h_pct": 71, "d_pct": 17, "a_pct": 12}, {"id": 21, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-26", "waktu": "22:00", "home": "Ipswich Town F.C.", "away": "Brentford F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Portman Road, Ipswich", "h_pct": 8, "d_pct": 19, "a_pct": 73}, {"id": 22, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-26", "waktu": "22:00", "home": "Everton F.C.", "away": "Sunderland A.F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Hill Dickinson Stadium, Liverpool", "h_pct": 34, "d_pct": 28, "a_pct": 38}, {"id": 23, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-26", "waktu": "22:00", "home": "Tottenham Hotspur F.C.", "away": "AFC Bournemouth", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Tottenham Hotspur Stadium, London", "h_pct": 48, "d_pct": 28, "a_pct": 24}, {"id": 24, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-26", "waktu": "22:00", "home": "Fulham F.C.", "away": "Brighton & Hove Albion F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Craven Cottage, London", "h_pct": 21, "d_pct": 23, "a_pct": 56}, {"id": 25, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-27", "waktu": "00:30", "home": "Hull City A.F.C.", "away": "Liverpool F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "MKM Stadium, Hull", "h_pct": 57, "d_pct": 26, "a_pct": 17}, {"id": 26, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-27", "waktu": "03:00", "home": "Newcastle United F.C.", "away": "Manchester City F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "St. James Park, Newcastle", "h_pct": 65, "d_pct": 23, "a_pct": 12}, {"id": 27, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-27", "waktu": "21:00", "home": "Coventry City F.C.", "away": "Chelsea F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Coventry Building Society Arena", "h_pct": 8, "d_pct": 17, "a_pct": 75}, {"id": 28, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-27", "waktu": "23:30", "home": "Manchester United F.C.", "away": "Nottingham Forest F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Old Trafford, Stretford", "h_pct": 34, "d_pct": 28, "a_pct": 38}, {"id": 29, "liga": "Premier League", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-28", "waktu": "02:00", "home": "Crystal Palace F.C.", "away": "Arsenal F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Selhurst Park, London", "h_pct": 28, "d_pct": 26, "a_pct": 46}, {"id": 30, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-30", "waktu": "02:30", "home": "Hull City A.F.C.", "away": "Leeds United F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "MKM Stadium, Hull", "h_pct": 57, "d_pct": 26, "a_pct": 17}, {"id": 31, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-30", "waktu": "02:30", "home": "Tottenham Hotspur F.C.", "away": "Brighton & Hove Albion F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Tottenham Hotspur Stadium, London", "h_pct": 21, "d_pct": 23, "a_pct": 56}, {"id": 32, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-30", "waktu": "03:15", "home": "Everton F.C.", "away": "Manchester City F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Hill Dickinson Stadium, Liverpool", "h_pct": 34, "d_pct": 28, "a_pct": 38}, {"id": 33, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "02:30", "home": "Crystal Palace F.C.", "away": "AFC Bournemouth", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Selhurst Park, London", "h_pct": 67, "d_pct": 21, "a_pct": 12}, {"id": 34, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "02:30", "home": "Coventry City F.C.", "away": "Brentford F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Coventry Building Society Arena", "h_pct": 9, "d_pct": 12, "a_pct": 79}, {"id": 35, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "02:30", "home": "Fulham F.C.", "away": "Arsenal F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Craven Cottage, London", "h_pct": 8, "d_pct": 19, "a_pct": 73}, {"id": 36, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "02:30", "home": "Manchester United F.C.", "away": "Sunderland A.F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Old Trafford, Stretford", "h_pct": 34, "d_pct": 28, "a_pct": 38}, {"id": 37, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "02:30", "home": "Newcastle United F.C.", "away": "Nottingham Forest F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "St. James Park, Newcastle", "h_pct": 65, "d_pct": 23, "a_pct": 12}, {"id": 38, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "03:15", "home": "Aston Villa F.C.", "away": "Liverpool F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Villa Park, Birmingham", "h_pct": 71, "d_pct": 17, "a_pct": 12}, {"id": 39, "liga": "Premier League", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2026-12-31", "waktu": "03:15", "home": "Ipswich Town F.C.", "away": "Chelsea F.C.", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "-", "status": "Akan Datang", "stadion": "Portman Road, Ipswich", "h_pct": 21, "d_pct": 23, "a_pct": 56}, {"id": 40, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-05", "waktu": "02:45", "home": "Bologna F.C. 1909", "away": "AS Roma", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "1 - 0", "status": "Selesai", "stadion": "Stadion Renato Dall'Ara, Bologna", "hg": 1, "ag": 0}, {"id": 41, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-05", "waktu": "21:00", "home": "A.C. Monza", "away": "Como 1907", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 0", "status": "Selesai", "stadion": "Stadio Brianteo, Monza", "hg": 2, "ag": 0}, {"id": 42, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-06", "waktu": "00:00", "home": "Frosinone Calcio", "away": "Inter Milan", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "4 - 4", "status": "Selesai", "stadion": "Stadio Benito Stirpe, Frosinone", "hg": 4, "ag": 4}, {"id": 43, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-06", "waktu": "02:45", "home": "S.S.C. Napoli", "away": "U.S. Lecce", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "0 - 1", "status": "Selesai", "stadion": "Stadio Diego Armando Maradona, Napoli", "hg": 0, "ag": 1}, {"id": 44, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-06", "waktu": "18:30", "home": "Genoa C.F.C.", "away": "Torino F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 2", "status": "Selesai", "stadion": "Stadion Luigi Ferraris, Genova", "hg": 2, "ag": 2}, {"id": 45, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-06", "waktu": "21:00", "home": "S.S. Lazio", "away": "Atalanta BC", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 2", "status": "Selesai", "stadion": "Stadion Olimpiade", "hg": 2, "ag": 2}, {"id": 46, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-07", "waktu": "00:00", "home": "Juventus F.C.", "away": "Udinese Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "4 - 0", "status": "Selesai", "stadion": "Stadion Juventus, Turin", "hg": 4, "ag": 0}, {"id": 47, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-07", "waktu": "02:45", "home": "AC Milan", "away": "Parma Calcio 1913", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "1 - 0", "status": "Selesai", "stadion": "Stadion San Siro, Milan", "hg": 1, "ag": 0}, {"id": 48, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-08", "waktu": "00:30", "home": "Venezia F.C.", "away": "U.S. Sassuolo Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 1", "status": "Selesai", "stadion": "Stadio Pier Luigi Penzo, Venesia", "hg": 2, "ag": 1}, {"id": 49, "liga": "Serie A", "musim": "2026–2027", "pekan": "14 of 38", "tanggal": "2026-12-08", "waktu": "02:45", "home": "ACF Fiorentina", "away": "Cagliari Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "3 - 1", "status": "Selesai", "stadion": "Stadion Artemio Franchi, Firenze", "hg": 3, "ag": 1}, {"id": 50, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-12", "waktu": "02:45", "home": "Udinese Calcio", "away": "Frosinone Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 3", "status": "Selesai", "stadion": "Bluenergy Stadium", "hg": 2, "ag": 3}, {"id": 51, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-12", "waktu": "21:00", "home": "Cagliari Calcio", "away": "Venezia F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "0 - 0", "status": "Selesai", "stadion": "Unipol Domus, Cagliari", "hg": 0, "ag": 0}, {"id": 52, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "00:00", "home": "U.S. Lecce", "away": "U.S. Sassuolo Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "0 - 1", "status": "Selesai", "stadion": "Stadio Via del mare", "hg": 0, "ag": 1}, {"id": 53, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "02:45", "home": "Como 1907", "away": "Bologna F.C. 1909", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 1", "status": "Selesai", "stadion": "Giuseppe Sinigaglia Stadium, Como", "hg": 2, "ag": 1}, {"id": 54, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "18:30", "home": "S.S. Lazio", "away": "AS Roma", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 1", "status": "Selesai", "stadion": "Stadion Olimpiade", "hg": 2, "ag": 1}, {"id": 55, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-13", "waktu": "21:00", "home": "Inter Milan", "away": "Torino F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "3 - 3", "status": "Selesai", "stadion": "Stadion San Siro, Milan", "hg": 3, "ag": 3}, {"id": 56, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-14", "waktu": "00:00", "home": "Parma Calcio 1913", "away": "ACF Fiorentina", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "1 - 0", "status": "Selesai", "stadion": "Stadion Ennio Tardini, Parma", "hg": 1, "ag": 0}, {"id": 57, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-14", "waktu": "02:45", "home": "S.S.C. Napoli", "away": "AC Milan", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "1 - 1", "status": "Selesai", "stadion": "Stadio Diego Armando Maradona, Napoli", "hg": 1, "ag": 1}, {"id": 58, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-15", "waktu": "00:30", "home": "Atalanta BC", "away": "Genoa C.F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "3 - 0", "status": "Selesai", "stadion": "Stadion Atleti Azzurri d'Italia, Bergamo", "hg": 3, "ag": 0}, {"id": 59, "liga": "Serie A", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-15", "waktu": "02:45", "home": "Juventus F.C.", "away": "A.C. Monza", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "1 - 2", "status": "Selesai", "stadion": "Stadion Juventus, Turin", "hg": 1, "ag": 2}, {"id": 60, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "00:30", "home": "Frosinone Calcio", "away": "S.S. Lazio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "2 - 6", "status": "Selesai", "stadion": "Stadio Benito Stirpe, Frosinone", "hg": 2, "ag": 6}, {"id": 61, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "02:45", "home": "U.S. Lecce", "away": "Inter Milan", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "1 - 5", "status": "Selesai", "stadion": "Stadio Via del mare", "hg": 1, "ag": 5}, {"id": 62, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-19", "waktu": "21:00", "home": "U.S. Sassuolo Calcio", "away": "Parma Calcio 1913", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Mapei Stadium, Reggio Emilia", "h_pct": 45, "d_pct": 27, "a_pct": 28}, {"id": 63, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "00:00", "home": "AC Milan", "away": "Como 1907", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion San Siro, Milan", "h_pct": 54, "d_pct": 25, "a_pct": 21}, {"id": 64, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "02:45", "home": "AS Roma", "away": "Juventus F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Olimpiade", "h_pct": 29, "d_pct": 22, "a_pct": 49}, {"id": 65, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "18:30", "home": "ACF Fiorentina", "away": "Bologna F.C. 1909", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Artemio Franchi, Firenze", "h_pct": 50, "d_pct": 26, "a_pct": 24}, {"id": 66, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "21:00", "home": "Venezia F.C.", "away": "A.C. Monza", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadio Pier Luigi Penzo, Venesia", "h_pct": 39, "d_pct": 25, "a_pct": 36}, {"id": 67, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-20", "waktu": "21:00", "home": "Torino F.C.", "away": "Cagliari Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Olimpiade Torino, Turin", "h_pct": 54, "d_pct": 25, "a_pct": 21}, {"id": 68, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-21", "waktu": "00:00", "home": "Genoa C.F.C.", "away": "Udinese Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Luigi Ferraris, Genova", "h_pct": 54, "d_pct": 25, "a_pct": 21}, {"id": 69, "liga": "Serie A", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-21", "waktu": "02:45", "home": "Atalanta BC", "away": "S.S.C. Napoli", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Atleti Azzurri d'Italia, Bergamo", "h_pct": 64, "d_pct": 23, "a_pct": 13}, {"id": 70, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-02", "waktu": "18:30", "home": "Cagliari Calcio", "away": "Genoa C.F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Unipol Domus, Cagliari", "h_pct": 50, "d_pct": 26, "a_pct": 24}, {"id": 71, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-02", "waktu": "21:00", "home": "Torino F.C.", "away": "Venezia F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Olimpiade Torino, Turin", "h_pct": 42, "d_pct": 26, "a_pct": 32}, {"id": 72, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-02", "waktu": "21:00", "home": "ACF Fiorentina", "away": "S.S. Lazio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Artemio Franchi, Firenze", "h_pct": 38, "d_pct": 25, "a_pct": 37}, {"id": 73, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-03", "waktu": "00:00", "home": "AS Roma", "away": "Frosinone Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Olimpiade", "h_pct": 45, "d_pct": 27, "a_pct": 28}, {"id": 74, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-03", "waktu": "02:45", "home": "A.C. Monza", "away": "AC Milan", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadio Brianteo, Monza", "h_pct": 54, "d_pct": 25, "a_pct": 21}, {"id": 75, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-03", "waktu": "18:30", "home": "Inter Milan", "away": "U.S. Sassuolo Calcio", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion San Siro, Milan", "h_pct": 57, "d_pct": 24, "a_pct": 19}, {"id": 76, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-03", "waktu": "21:00", "home": "Como 1907", "away": "U.S. Lecce", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Giuseppe Sinigaglia Stadium, Como", "h_pct": 53, "d_pct": 25, "a_pct": 22}, {"id": 77, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-03", "waktu": "21:00", "home": "Udinese Calcio", "away": "Atalanta BC", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Bluenergy Stadium", "h_pct": 18, "d_pct": 18, "a_pct": 64}, {"id": 78, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-04", "waktu": "00:00", "home": "Parma Calcio 1913", "away": "S.S.C. Napoli", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Ennio Tardini, Parma", "h_pct": 50, "d_pct": 26, "a_pct": 24}, {"id": 79, "liga": "Serie A", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2027-01-04", "waktu": "02:45", "home": "Bologna F.C. 1909", "away": "Juventus F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Renato Dall'Ara, Bologna", "h_pct": 36, "d_pct": 24, "a_pct": 40}, {"id": 80, "liga": "La Liga", "musim": "2024–2025", "pekan": "35 of 38", "tanggal": "2025-05-11", "waktu": "21:15", "home": "FC Barcelona", "away": "Real Madrid C.F.", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "4 - 3", "status": "Selesai", "stadion": "Stadion Olimpiade Lluís Companys, Barcelona", "hg": 4, "ag": 3}, {"id": 81, "liga": "La Liga", "musim": "2024–2025", "pekan": "36 of 38", "tanggal": "2025-05-15", "waktu": "02:30", "home": "Real Madrid C.F.", "away": "RCD Mallorca", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "2 - 1", "status": "Selesai", "stadion": "Bernabéu, Madrid", "hg": 2, "ag": 1}, {"id": 82, "liga": "La Liga", "musim": "2024–2025", "pekan": "36 of 38", "tanggal": "2025-05-16", "waktu": "02:30", "home": "RCD Espanyol", "away": "FC Barcelona", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "0 - 2", "status": "Selesai", "stadion": "RCDE Stadium", "hg": 0, "ag": 2}, {"id": 83, "liga": "La Liga", "musim": "2024–2025", "pekan": "38 of 38", "tanggal": "2025-05-24", "waktu": "21:15", "home": "Real Madrid C.F.", "away": "Real Sociedad", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "2 - 0", "status": "Selesai", "stadion": "Bernabéu, Madrid", "hg": 2, "ag": 0}, {"id": 84, "liga": "La Liga", "musim": "2024–2025", "pekan": "38 of 38", "tanggal": "2025-05-26", "waktu": "02:00", "home": "Athletic Bilbao", "away": "FC Barcelona", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "0 - 3", "status": "Selesai", "stadion": "Stadion San Mamés, Bilbao", "hg": 0, "ag": 3}, {"id": 85, "liga": "La Liga", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-06", "waktu": "03:00", "home": "FC Barcelona", "away": "RC Celta de Vigo", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "4 - 1", "status": "Selesai", "stadion": "Camp Nou, Barcelona", "hg": 4, "ag": 1}, {"id": 86, "liga": "La Liga", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-06", "waktu": "22:15", "home": "Athletic Bilbao", "away": "Real Madrid C.F.", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "1 - 1", "status": "Selesai", "stadion": "Stadion San Mamés, Bilbao", "hg": 1, "ag": 1}, {"id": 87, "liga": "La Liga", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-07", "waktu": "03:00", "home": "Club Atlético de Madrid", "away": "Real Betis", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "5 - 6", "status": "Selesai", "stadion": "Civitas Metropolitano, Madrid", "hg": 5, "ag": 6}, {"id": 88, "liga": "La Liga", "musim": "2026–2027", "pekan": "15 of 38", "tanggal": "2026-12-08", "waktu": "03:00", "home": "Sevilla FC", "away": "Málaga CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "6 - 1", "status": "Selesai", "stadion": "Stadion Ramón Sánchez Pizjuán, Sevilla", "hg": 6, "ag": 1}, {"id": 89, "liga": "La Liga", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-13", "waktu": "00:30", "home": "Málaga CF", "away": "FC Barcelona", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "0 - 6", "status": "Selesai", "stadion": "Estadio La Rosaleda, Málaga", "hg": 0, "ag": 6}, {"id": 90, "liga": "La Liga", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-13", "waktu": "20:00", "home": "Club Atlético de Madrid", "away": "Valencia CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "2 - 2", "status": "Selesai", "stadion": "Civitas Metropolitano, Madrid", "hg": 2, "ag": 2}, {"id": 91, "liga": "La Liga", "musim": "2026–2027", "pekan": "16 of 38", "tanggal": "2026-12-14", "waktu": "03:00", "home": "Real Madrid C.F.", "away": "CA Osasuna", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "5 - 0", "status": "Selesai", "stadion": "Bernabéu, Madrid", "hg": 5, "ag": 0}, {"id": 92, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-19", "waktu": "20:00", "home": "Sevilla FC", "away": "Real Racing Club de Santander", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Ramón Sánchez Pizjuán, Sevilla", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 93, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-19", "waktu": "22:15", "home": "Valencia CF", "away": "RCD Espanyol", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Mestalla, Valencia", "h_pct": 70, "d_pct": 12, "a_pct": 18}, {"id": 94, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-20", "waktu": "00:30", "home": "CA Osasuna", "away": "Villarreal CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion El Sadar, Pamplona", "h_pct": 9, "d_pct": 12, "a_pct": 79}, {"id": 95, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-20", "waktu": "03:00", "home": "FC Barcelona", "away": "Real Sociedad", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Camp Nou, Barcelona", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 96, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-20", "waktu": "20:00", "home": "Rayo Vallecano", "away": "Málaga CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Campo de Fútbol de Vallecas, Madrid", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 97, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-20", "waktu": "22:15", "home": "RC Celta de Vigo", "away": "Club Atlético de Madrid", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Balaídos, Vigo", "h_pct": 31, "d_pct": 12, "a_pct": 57}, {"id": 98, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-21", "waktu": "00:30", "home": "Deportivo Alavés", "away": "Elche CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Mendizorrotza, Vitoria-Gasteiz", "h_pct": 50, "d_pct": 17, "a_pct": 33}, {"id": 99, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-21", "waktu": "00:30", "home": "Getafe CF", "away": "Levante UD", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Coliseum Alfonso Pérez", "h_pct": 50, "d_pct": 17, "a_pct": 33}, {"id": 100, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-21", "waktu": "03:00", "home": "Deportivo de A Coruña", "away": "Real Madrid C.F.", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Riazor, A Coruña", "h_pct": 40, "d_pct": 14, "a_pct": 46}, {"id": 101, "liga": "La Liga", "musim": "2026–2027", "pekan": "17 of 38", "tanggal": "2026-12-22", "waktu": "03:00", "home": "Athletic Bilbao", "away": "Real Betis", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion San Mamés, Bilbao", "h_pct": 31, "d_pct": 12, "a_pct": 57}, {"id": 102, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-02", "waktu": "20:00", "home": "Rayo Vallecano", "away": "Club Atlético de Madrid", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Campo de Fútbol de Vallecas, Madrid", "h_pct": 55, "d_pct": 16, "a_pct": 29}, {"id": 103, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-02", "waktu": "22:15", "home": "Levante UD", "away": "Valencia CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Estadio Ciudad de Valencia", "h_pct": 50, "d_pct": 17, "a_pct": 33}, {"id": 104, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-03", "waktu": "00:30", "home": "Real Sociedad", "away": "CA Osasuna", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Anoeta, San Sebastián", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 105, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-03", "waktu": "03:00", "home": "RCD Espanyol", "away": "FC Barcelona", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "RCDE Stadium", "h_pct": 9, "d_pct": 12, "a_pct": 79}, {"id": 106, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-03", "waktu": "20:00", "home": "Villarreal CF", "away": "Sevilla FC", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Estadio de la Cerámica, Villarreal", "h_pct": 9, "d_pct": 12, "a_pct": 79}, {"id": 107, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-03", "waktu": "22:15", "home": "Real Madrid C.F.", "away": "Getafe CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Bernabéu, Madrid", "h_pct": 64, "d_pct": 14, "a_pct": 22}, {"id": 108, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-04", "waktu": "00:30", "home": "Málaga CF", "away": "Elche CF", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Estadio La Rosaleda, Málaga", "h_pct": 9, "d_pct": 12, "a_pct": 79}, {"id": 109, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-04", "waktu": "00:30", "home": "Real Racing Club de Santander", "away": "Athletic Bilbao", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Estadio El Sardinero, Santander", "h_pct": 65, "d_pct": 13, "a_pct": 22}, {"id": 110, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-04", "waktu": "03:00", "home": "RC Celta de Vigo", "away": "Deportivo de A Coruña", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion Balaídos, Vigo", "h_pct": 26, "d_pct": 12, "a_pct": 62}, {"id": 111, "liga": "La Liga", "musim": "2026–2027", "pekan": "18 of 38", "tanggal": "2027-01-05", "waktu": "03:00", "home": "Real Betis", "away": "Deportivo Alavés", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion La Cartuja", "h_pct": 60, "d_pct": 14, "a_pct": 26}, {"id": 112, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "11 of 34", "tanggal": "2026-11-28", "waktu": "21:30", "home": "1. FC Köln", "away": "SV Elversberg", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "5 - 0", "status": "Selesai", "stadion": "Stadion RheinEnergie, Koln", "hg": 5, "ag": 0}, {"id": 113, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "11 of 34", "tanggal": "2026-11-28", "waktu": "21:30", "home": "SC Paderborn 07", "away": "FC Schalke 04", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "8 - 1", "status": "Selesai", "stadion": "Home Deluxe Arena, Paderborn", "hg": 8, "ag": 1}, {"id": 114, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "11 of 34", "tanggal": "2026-11-28", "waktu": "21:30", "home": "Hamburger SV", "away": "FC Bayern München", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "0 - 0", "status": "Selesai", "stadion": "Volksparkstadion, Hamburg", "hg": 0, "ag": 0}, {"id": 115, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "11 of 34", "tanggal": "2026-11-30", "waktu": "01:30", "home": "Borussia Dortmund", "away": "Bayer 04 Leverkusen", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "1 - 2", "status": "Selesai", "stadion": "Signal Iduna Park, Dortmund", "hg": 1, "ag": 2}, {"id": 116, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "12 of 34", "tanggal": "2026-12-05", "waktu": "02:30", "home": "FC Bayern München", "away": "SC Paderborn 07", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "1 - 0", "status": "Selesai", "stadion": "Allianz Arena, München", "hg": 1, "ag": 0}, {"id": 117, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "12 of 34", "tanggal": "2026-12-05", "waktu": "21:30", "home": "Bayer 04 Leverkusen", "away": "Borussia Mönchengladbach", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "3 - 1", "status": "Selesai", "stadion": "BayArena, Leverkusen", "hg": 3, "ag": 1}, {"id": 118, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "12 of 34", "tanggal": "2026-12-06", "waktu": "21:30", "home": "FC Schalke 04", "away": "Borussia Dortmund", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "0 - 1", "status": "Selesai", "stadion": "Veltins-Arena, Gelsenkirchen", "hg": 0, "ag": 1}, {"id": 119, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "13 of 34", "tanggal": "2026-12-12", "waktu": "21:30", "home": "Borussia Dortmund", "away": "FC Augsburg", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "4 - 2", "status": "Selesai", "stadion": "Signal Iduna Park, Dortmund", "hg": 4, "ag": 2}, {"id": 120, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "13 of 34", "tanggal": "2026-12-13", "waktu": "23:30", "home": "TSG 1899 Hoffenheim", "away": "FC Bayern München", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "3 - 1", "status": "Selesai", "stadion": "SNP Arena, Sinsheim", "hg": 3, "ag": 1}, {"id": 121, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "13 of 34", "tanggal": "2026-12-14", "waktu": "01:30", "home": "SV Werder Bremen", "away": "Bayer 04 Leverkusen", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "0 - 3", "status": "Selesai", "stadion": "Weserstadion, Bremen", "hg": 0, "ag": 3}, {"id": 122, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-19", "waktu": "02:30", "home": "FC Bayern München", "away": "SV Werder Bremen", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "2 - 0", "status": "Selesai", "stadion": "Allianz Arena, München", "hg": 2, "ag": 0}, {"id": 123, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-19", "waktu": "21:30", "home": "Bayer 04 Leverkusen", "away": "Eintracht Frankfurt", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "BayArena, Leverkusen", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 124, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-19", "waktu": "21:30", "home": "1. FSV Mainz 05", "away": "1. FC Köln", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Mewa Arena, Mainz", "h_pct": 18, "d_pct": 12, "a_pct": 70}, {"id": 125, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-19", "waktu": "21:30", "home": "FC Augsburg", "away": "SC Paderborn 07", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "WWK Arena, Augsburg", "h_pct": 18, "d_pct": 12, "a_pct": 70}, {"id": 126, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-19", "waktu": "21:30", "home": "SV Elversberg", "away": "Hamburger SV", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Waldstadion an der Kaiserlinde", "h_pct": 18, "d_pct": 12, "a_pct": 70}, {"id": 127, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-20", "waktu": "00:30", "home": "RB Leipzig", "away": "Borussia Dortmund", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Red Bull Arena Leipzig", "h_pct": 56, "d_pct": 12, "a_pct": 32}, {"id": 128, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-20", "waktu": "21:30", "home": "SC Freiburg", "away": "VfB Stuttgart", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Europa-Park-Stadion, Freiburg", "h_pct": 62, "d_pct": 12, "a_pct": 26}, {"id": 129, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-20", "waktu": "23:30", "home": "1. FC Union Berlin", "away": "TSG 1899 Hoffenheim", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion An der Alten Försterei, Berlin", "h_pct": 44, "d_pct": 12, "a_pct": 44}, {"id": 130, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "14 of 34", "tanggal": "2026-12-21", "waktu": "01:30", "home": "FC Schalke 04", "away": "Borussia Mönchengladbach", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Veltins-Arena, Gelsenkirchen", "h_pct": 44, "d_pct": 12, "a_pct": 44}, {"id": 131, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "15 of 34", "tanggal": "2027-01-09", "waktu": "02:30", "home": "Borussia Dortmund", "away": "1. FSV Mainz 05", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Signal Iduna Park, Dortmund", "h_pct": 67, "d_pct": 12, "a_pct": 21}, {"id": 132, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "15 of 34", "tanggal": "2027-01-09", "waktu": "21:30", "home": "TSG 1899 Hoffenheim", "away": "SV Elversberg", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "SNP Arena, Sinsheim", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 133, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "15 of 34", "tanggal": "2027-01-09", "waktu": "21:30", "home": "SC Paderborn 07", "away": "RB Leipzig", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Home Deluxe Arena, Paderborn", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 134, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "15 of 34", "tanggal": "2027-01-09", "waktu": "21:30", "home": "Eintracht Frankfurt", "away": "FC Schalke 04", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Deutsche Bank Park, Frankfurt", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 135, "liga": "Bundesliga", "musim": "2026–2027", "pekan": "15 of 34", "tanggal": "2027-01-09", "waktu": "21:30", "home": "1. FC Köln", "away": "SC Freiburg", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Stadion RheinEnergie, Koln", "h_pct": 75, "d_pct": 12, "a_pct": 13}, {"id": 136, "liga": "Champions League", "musim": "2026–2027", "pekan": "MD 6 (Template)", "tanggal": "2026-12-10", "waktu": "03:00", "home": "Real Madrid C.F.", "away": "Liverpool F.C.", "home_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "2 - 1", "status": "Selesai", "stadion": "Santiago Bernabéu, Madrid", "hg": 2, "ag": 1}, {"id": 137, "liga": "Champions League", "musim": "2026–2027", "pekan": "MD 6 (Template)", "tanggal": "2026-12-10", "waktu": "03:00", "home": "Inter Milan", "away": "FC Bayern München", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "1 - 1", "status": "Selesai", "stadion": "San Siro, Milan", "hg": 1, "ag": 1}, {"id": 138, "liga": "Champions League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-19", "waktu": "03:00", "home": "Paris Saint-Germain", "away": "FC Barcelona", "home_fifa": {"code": "FRA", "rank": 2, "strength": 0.967}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Parc des Princes, Paris", "h_pct": 45, "d_pct": 23, "a_pct": 32}, {"id": 139, "liga": "Champions League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-20", "waktu": "03:00", "home": "Arsenal F.C.", "away": "Bayer 04 Leverkusen", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "Emirates Stadium, London", "h_pct": 47, "d_pct": 23, "a_pct": 30}, {"id": 140, "liga": "Champions League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-21", "waktu": "03:00", "home": "Juventus F.C.", "away": "SL Benfica", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "POR", "rank": 6, "strength": 0.833}, "skor": "-", "status": "Akan Datang", "stadion": "Allianz Stadium, Turin", "h_pct": 41, "d_pct": 24, "a_pct": 35}, {"id": 141, "liga": "Europa League", "musim": "2026–2027", "pekan": "MD 6 (Template)", "tanggal": "2026-12-12", "waktu": "00:45", "home": "AS Roma", "away": "Tottenham Hotspur F.C.", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "skor": "2 - 2", "status": "Selesai", "stadion": "Stadio Olimpico, Rome", "hg": 2, "ag": 2}, {"id": 142, "liga": "Europa League", "musim": "2026–2027", "pekan": "MD 6 (Template)", "tanggal": "2026-12-12", "waktu": "03:00", "home": "FC Porto", "away": "Ajax Amsterdam", "home_fifa": {"code": "POR", "rank": 6, "strength": 0.833}, "away_fifa": {"code": "NED", "rank": 7, "strength": 0.8}, "skor": "3 - 1", "status": "Selesai", "stadion": "Estádio do Dragão, Porto", "hg": 3, "ag": 1}, {"id": 143, "liga": "Europa League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-19", "waktu": "23:45", "home": "Eintracht Frankfurt", "away": "Real Sociedad", "home_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "-", "status": "Akan Datang", "stadion": "Deutsche Bank Park, Frankfurt", "h_pct": 38, "d_pct": 25, "a_pct": 37}, {"id": 144, "liga": "Europa League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-20", "waktu": "03:00", "home": "Manchester United F.C.", "away": "Fenerbahçe SK", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "TUR", "rank": 25, "strength": 0.2}, "skor": "-", "status": "Akan Datang", "stadion": "Old Trafford, Manchester", "h_pct": 59, "d_pct": 20, "a_pct": 21}, {"id": 145, "liga": "Europa League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-21", "waktu": "00:45", "home": "Olympique Lyonnais", "away": "S.S. Lazio", "home_fifa": {"code": "FRA", "rank": 2, "strength": 0.967}, "away_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "skor": "-", "status": "Akan Datang", "stadion": "Groupama Stadium, Lyon", "h_pct": 51, "d_pct": 22, "a_pct": 27}, {"id": 146, "liga": "Conference League", "musim": "2026–2027", "pekan": "MD 6 (Template)", "tanggal": "2026-12-12", "waktu": "00:45", "home": "ACF Fiorentina", "away": "Club Brugge", "home_fifa": {"code": "ITA", "rank": 10, "strength": 0.7}, "away_fifa": {"code": "BEL", "rank": 9, "strength": 0.733}, "skor": "2 - 0", "status": "Selesai", "stadion": "Stadio Artemio Franchi, Florence", "hg": 2, "ag": 0}, {"id": 147, "liga": "Conference League", "musim": "2026–2027", "pekan": "MD 6 (Template)", "tanggal": "2026-12-12", "waktu": "03:00", "home": "Chelsea F.C.", "away": "Real Betis", "home_fifa": {"code": "ENG", "rank": 8, "strength": 0.767}, "away_fifa": {"code": "ESP", "rank": 3, "strength": 0.933}, "skor": "3 - 2", "status": "Selesai", "stadion": "Stamford Bridge, London", "hg": 3, "ag": 2}, {"id": 148, "liga": "Conference League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-19", "waktu": "22:30", "home": "AZ Alkmaar", "away": "1. FSV Mainz 05", "home_fifa": {"code": "NED", "rank": 7, "strength": 0.8}, "away_fifa": {"code": "GER", "rank": 11, "strength": 0.667}, "skor": "-", "status": "Akan Datang", "stadion": "AFAS Stadion, Alkmaar", "h_pct": 48, "d_pct": 23, "a_pct": 29}, {"id": 149, "liga": "Conference League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-20", "waktu": "00:45", "home": "FC Copenhagen", "away": "Panathinaikos F.C.", "home_fifa": {"code": "DEN", "rank": 21, "strength": 0.333}, "away_fifa": {"code": "GRE", "rank": 40, "strength": 0.2}, "skor": "-", "status": "Akan Datang", "stadion": "Parken Stadium, Copenhagen", "h_pct": 48, "d_pct": 23, "a_pct": 29}, {"id": 150, "liga": "Conference League", "musim": "2026–2027", "pekan": "MD 7 (Template)", "tanggal": "2026-12-21", "waktu": "03:00", "home": "FC Basel", "away": "Legia Warsaw", "home_fifa": {"code": "SUI", "rank": 17, "strength": 0.467}, "away_fifa": {"code": "POL", "rank": 30, "strength": 0.2}, "skor": "-", "status": "Akan Datang", "stadion": "St. Jakob-Park, Basel", "h_pct": 51, "d_pct": 22, "a_pct": 27}], "summary": [{"liga": "Premier League", "fifa_code": "ENG", "fifa_rank_ref": 8, "fifa_strength": 0.767, "total": 40, "selesai": 10, "akan_datang": 30, "total_gol": 34, "rata_gol": 3.4, "home_win": 4, "draw": 3, "away_win": 3}, {"liga": "Serie A", "fifa_code": "ITA", "fifa_rank_ref": 10, "fifa_strength": 0.7, "total": 40, "selesai": 22, "akan_datang": 18, "total_gol": 73, "rata_gol": 3.32, "home_win": 10, "draw": 6, "away_win": 6}, {"liga": "La Liga", "fifa_code": "ESP", "fifa_rank_ref": 3, "fifa_strength": 0.933, "total": 32, "selesai": 12, "akan_datang": 20, "total_gol": 57, "rata_gol": 4.75, "home_win": 6, "draw": 2, "away_win": 4}, {"liga": "Bundesliga", "fifa_code": "GER", "fifa_rank_ref": 11, "fifa_strength": 0.667, "total": 24, "selesai": 11, "akan_datang": 13, "total_gol": 38, "rata_gol": 3.45, "home_win": 7, "draw": 1, "away_win": 3}, {"liga": "Champions League", "fifa_code": "UEFA", "fifa_rank_ref": 1, "fifa_strength": 1.0, "total": 5, "selesai": 2, "akan_datang": 3, "total_gol": 5, "rata_gol": 2.5, "home_win": 1, "draw": 1, "away_win": 0}, {"liga": "Europa League", "fifa_code": "UEFA", "fifa_rank_ref": 2, "fifa_strength": 0.85, "total": 5, "selesai": 2, "akan_datang": 3, "total_gol": 8, "rata_gol": 4.0, "home_win": 1, "draw": 1, "away_win": 0}, {"liga": "Conference League", "fifa_code": "UEFA", "fifa_rank_ref": 3, "fifa_strength": 0.7, "total": 5, "selesai": 2, "akan_datang": 3, "total_gol": 7, "rata_gol": 3.5, "home_win": 2, "draw": 0, "away_win": 0}]};
+        const STORAGE_KEY = 'liga_eropa_dashboard_v5';
+    const OCR_BATCH_KEY = 'liga_eropa_ocr_batch_v5';
+    let MATCHES = loadMatches();
+    let OCR_RECORDS = loadOcrRecords();
+    let currentDay = '2026-12-19';
+    let charts = {};
+
+    const EXTRA_WINDOW_MATCHES = [
+      { id: 9001, liga: "Ligue 1 (Prancis)", musim: "2025–2026", pekan: "10 of 34", tanggal: "2025-11-02", waktu: "03:00", home: "Paris Saint-Germain", away: "Olympique de Marseille", home_fifa: { code: "FRA", rank: 2, strength: 0.967 }, away_fifa: { code: "FRA", rank: 2, strength: 0.967 }, skor: "3 - 1", status: "Selesai", stadion: "Parc des Princes", hg: 3, ag: 1 },
+      { id: 9002, liga: "Ligue 1 (Prancis)", musim: "2026–2027", pekan: "18 of 34", tanggal: "2027-01-17", waktu: "03:00", home: "AS Monaco", away: "Olympique Lyonnais", home_fifa: { code: "FRA", rank: 2, strength: 0.967 }, away_fifa: { code: "FRA", rank: 2, strength: 0.967 }, skor: "-", status: "Akan Datang", stadion: "Stade Louis II", h_pct: 48, d_pct: 25, a_pct: 27 },
+      { id: 9003, liga: "Eredivisie (Belanda)", musim: "2025–2026", pekan: "12 of 34", tanggal: "2025-11-16", waktu: "20:30", home: "PSV Eindhoven", away: "Ajax Amsterdam", home_fifa: { code: "NED", rank: 7, strength: 0.8 }, away_fifa: { code: "NED", rank: 7, strength: 0.8 }, skor: "2 - 2", status: "Selesai", stadion: "Philips Stadion", hg: 2, ag: 2 },
+      { id: 9004, liga: "Eredivisie (Belanda)", musim: "2026–2027", pekan: "19 of 34", tanggal: "2027-01-24", waktu: "22:45", home: "Feyenoord", away: "AZ Alkmaar", home_fifa: { code: "NED", rank: 7, strength: 0.8 }, away_fifa: { code: "NED", rank: 7, strength: 0.8 }, skor: "-", status: "Akan Datang", stadion: "De Kuip", h_pct: 52, d_pct: 24, a_pct: 24 },
+      { id: 9005, liga: "Belgian Pro League (Belgia)", musim: "2025–2026", pekan: "14 of 30", tanggal: "2025-12-07", waktu: "02:45", home: "Club Brugge", away: "RSC Anderlecht", home_fifa: { code: "BEL", rank: 9, strength: 0.733 }, away_fifa: { code: "BEL", rank: 9, strength: 0.733 }, skor: "2 - 0", status: "Selesai", stadion: "Jan Breydel Stadium", hg: 2, ag: 0 },
+      { id: 9006, liga: "Belgian Pro League (Belgia)", musim: "2026–2027", pekan: "21 of 30", tanggal: "2027-01-31", waktu: "02:45", home: "Union Saint-Gilloise", away: "KRC Genk", home_fifa: { code: "BEL", rank: 9, strength: 0.733 }, away_fifa: { code: "BEL", rank: 9, strength: 0.733 }, skor: "-", status: "Akan Datang", stadion: "Stade Joseph Marien", h_pct: 46, d_pct: 27, a_pct: 27 },
+      { id: 9007, liga: "Liga Portugal (Portugal)", musim: "2025–2026", pekan: "11 of 34", tanggal: "2025-11-09", waktu: "03:30", home: "Sporting CP", away: "SL Benfica", home_fifa: { code: "POR", rank: 6, strength: 0.833 }, away_fifa: { code: "POR", rank: 6, strength: 0.833 }, skor: "2 - 1", status: "Selesai", stadion: "Estádio José Alvalade", hg: 2, ag: 1 },
+      { id: 9008, liga: "Liga Portugal (Portugal)", musim: "2026–2027", pekan: "18 of 34", tanggal: "2027-01-20", waktu: "03:15", home: "FC Porto", away: "SC Braga", home_fifa: { code: "POR", rank: 6, strength: 0.833 }, away_fifa: { code: "POR", rank: 6, strength: 0.833 }, skor: "-", status: "Akan Datang", stadion: "Estádio do Dragão", h_pct: 55, d_pct: 23, a_pct: 22 }
+    ];
+
+    function loadMatches() {
+      try { const s = localStorage.getItem(STORAGE_KEY); if (s) return JSON.parse(s); } catch (e) {}
+      return [...JSON.parse(JSON.stringify(INITIAL_DATA.matches)), ...EXTRA_WINDOW_MATCHES];
+    }
+    function saveMatches() { localStorage.setItem(STORAGE_KEY, JSON.stringify(MATCHES)); }
+    function loadOcrRecords() {
+      try { const s = localStorage.getItem(OCR_BATCH_KEY); if (s) return JSON.parse(s); } catch (e) {}
+      return [];
+    }
+    function saveOcrRecords() { localStorage.setItem(OCR_BATCH_KEY, JSON.stringify(OCR_RECORDS)); }
+
+    function clearOcrBatch() { OCR_RECORDS = []; saveOcrRecords(); renderOcrSummary(); }
+    function resetLocalData() {
+      if (!confirm('Reset semua update odds, skor & hasil batch OCR?')) return;
+      localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(OCR_BATCH_KEY);
+      MATCHES = JSON.parse(JSON.stringify(INITIAL_DATA.matches)); OCR_RECORDS = []; refreshAll();
+    }
+
+    function switchTab(tab) {
+      ['overview', '3days', 'upload', 'ocr-summary', 'all'].forEach(t => {
+        const viewEl = document.getElementById('view-' + t);
+        const btn = document.getElementById('tab-' + t);
+        if (viewEl) viewEl.classList.toggle('hidden', t !== tab);
+        if (btn) btn.className = (t === tab) ? 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-indigo-600 text-white' : 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+      });
+      if (tab === 'overview') renderCharts();
+      if (tab === '3days') renderDay(currentDay);
+      if (tab === 'ocr-summary') renderOcrSummary();
+      if (tab === 'all') renderTable();
+    }
+
+    function normClub(name) {
+      return (name || '').toLowerCase()
+        .replace(/\b(f\.c\.|c\.f\.|a\.f\.c\.|s\.s\.c\.|a\.c\.|s\.s\.|u\.s\.|1\.\s*fc|sv|sc|rb|rc|cd|ud|cf|afc)\b/g, ' ')
+        .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function findBestMatch(homeRaw, awayRaw) {
+      const hN = normClub(homeRaw), aN = normClub(awayRaw);
+      let best = null, bestScore = 0;
+      for (const m of MATCHES) {
+        const mh = normClub(m.home), ma = normClub(m.away);
+        let score = 0;
+        if (hN && (mh.includes(hN) || hN.includes(mh))) score += 2;
+        if (aN && (ma.includes(aN) || aN.includes(ma))) score += 2;
+        const hTok = hN.split(' ').filter(Boolean), aTok = aN.split(' ').filter(Boolean);
+        if (hTok.some(t => t.length >= 4 && mh.includes(t))) score += 1;
+        if (aTok.some(t => t.length >= 4 && ma.includes(t))) score += 1;
+        if (score > bestScore) { bestScore = score; best = m; }
+      }
+      return bestScore >= 2 ? best : null;
+    }
+
+    function computeH2H(homeName, awayName) {
+      const hN = normClub(homeName), aN = normClub(awayName);
+      if (!hN || !aN) return { count: 0, hWin: 0, draw: 0, aWin: 0, avgGoals: null, label: 'No H2H' };
+      const done = MATCHES.filter(m => m.status === 'Selesai' && typeof m.hg === 'number' && typeof m.ag === 'number');
+      let count = 0, hWin = 0, draw = 0, aWin = 0, goalSum = 0;
+      for (const m of done) {
+        const mh = normClub(m.home), ma = normClub(m.away);
+        const direct = (mh.includes(hN) || hN.includes(mh)) && (ma.includes(aN) || aN.includes(ma));
+        const reverse = (mh.includes(aN) || aN.includes(mh)) && (ma.includes(hN) || hN.includes(ma));
+        if (!direct && !reverse) continue;
+        count++;
+        goalSum += m.hg + m.ag;
+        if (direct) {
+          if (m.hg > m.ag) hWin++; else if (m.hg === m.ag) draw++; else aWin++;
+        } else {
+          if (m.ag > m.hg) hWin++; else if (m.hg === m.ag) draw++; else aWin++;
+        }
+      }
+      if (!count) return { count: 0, hWin: 0, draw: 0, aWin: 0, avgGoals: null, label: 'No H2H' };
+      return { count, hWin, draw, aWin, avgGoals: Number((goalSum / count).toFixed(2)), label: `${hWin}W-${draw}D-${aWin}L (${count})` };
+    }
+
+    function computeRecommendations(m, odds, hdcLine, ouLine, score) {
+      let pH = (m && m.h_pct ? m.h_pct : 40) / 100;
+      let pD = (m && m.d_pct ? m.d_pct : 26) / 100;
+      let pA = (m && m.a_pct ? m.a_pct : 34) / 100;
+      let hasOdds = false;
+      if (odds && odds.h && odds.d && odds.a) {
+        hasOdds = true;
+        const ih = 1 / odds.h, id = 1 / odds.d, ia = 1 / odds.a, s = ih + id + ia;
+        pH = ih / s; pD = id / s; pA = ia / s;
+      }
+
+      const h2h = computeH2H(m ? m.home : '', m ? m.away : '');
+      let h2hBias = 0;
+      if (h2h.count > 0) {
+        h2hBias = (h2h.hWin - h2h.aWin) / h2h.count;
+        const w = hasOdds ? 0.18 : 0.35;
+        pH = Math.max(0.05, pH + h2hBias * w);
+        pA = Math.max(0.05, pA - h2hBias * w);
+        const normSum = pH + pD + pA;
+        pH /= normSum; pD /= normSum; pA /= normSum;
+      }
+
+      const diff = pH - pA;
+      let rec1x2 = '1 (Home)';
+      if (pD > pH && pD > pA) rec1x2 = 'X (Seri)'; else if (pA > pH) rec1x2 = '2 (Away)';
+      let recHdc = 'Home -0.5';
+      if (typeof hdcLine === 'number' && !isNaN(hdcLine)) {
+        recHdc = diff >= 0 ? `Home ${hdcLine >= 0 ? '+' : ''}${hdcLine}` : `Away ${(-hdcLine) >= 0 ? '+' : ''}${-hdcLine}`;
+      } else {
+        if (diff >= 0.25) recHdc = 'Home -0.75 / -1.0';
+        else if (diff >= 0.10) recHdc = 'Home -0.25 / -0.5';
+        else if (diff <= -0.25) recHdc = 'Away -0.75 / -1.0';
+        else if (diff <= -0.10) recHdc = 'Away -0.25 / -0.5';
+        else recHdc = 'Home +0.25 (DNB)';
+      }
+      const lgAvg = m ? (computeSummary().find(s => s.liga === m.liga)?.rata_gol || 3.2) : 3.2;
+      const goalRef = h2h.avgGoals !== null ? (h2h.avgGoals * 0.55 + lgAvg * 0.45) : lgAvg;
+      const line = (typeof ouLine === 'number' && !isNaN(ouLine)) ? ouLine : 2.5;
+      const recOu = goalRef >= line + 0.3 ? `OVER ${line}` : `UNDER ${line}`;
+      const conf = Math.min(94, Math.max(52, Math.round(50 + Math.abs(diff) * 110 + (hasOdds ? 8 : 0) + (h2h.count ? 6 : 0))));
+      return { rec1x2, recHdc, recOu, conf, score, h2hLabel: h2h.label, h2hAvgGoals: h2h.avgGoals };
+    }
+
+    function parseLinesToRecords(text, mode) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 6);
+      const added = [];
+      for (const line of lines) {
+        const pair = line.match(/(.+?)\s+(?:vs|-|v)\s+(.+?)(?:\s+(\d{1,2}[.,]\d{2})\s+(\d{1,2}[.,]\d{2})\s+(\d{1,2}[.,]\d{2}))?/i);
+        if (!pair) continue;
+        const homeRaw = pair[1].trim(), awayRaw = pair[2].trim();
+        const matched = findBestMatch(homeRaw, awayRaw);
+        let odds = null;
+        if (pair[3] && pair[4] && pair[5]) {
+          odds = { h: parseFloat(pair[3].replace(',', '.')), d: parseFloat(pair[4].replace(',', '.')), a: parseFloat(pair[5].replace(',', '.')) };
+        }
+        const hdcM = line.match(/(?:hdc|hdp|ah)\s*([+-]?\d+(?:[.,]\d+)?)/i);
+        const ouM = line.match(/(?:o\/?u|over|under|line)\s*(\d+(?:[.,]\d+)?)/i);
+        const scoreM = line.match(/\b(\d{1,2})\s*[-:]\s*(\d{1,2})\b/);
+        const hdcLine = hdcM ? parseFloat(hdcM[1].replace(',', '.')) : null;
+        const ouLine = ouM ? parseFloat(ouM[1].replace(',', '.')) : null;
+        const score = (mode === 'score' && scoreM) ? `${scoreM[1]} - ${scoreM[2]}` : (matched ? matched.skor : '-');
+        if (matched && odds) {
+          const ih = 1 / odds.h, id = 1 / odds.d, ia = 1 / odds.a, sum = ih + id + ia;
+          matched.odds = { h: odds.h.toFixed(2), d: odds.d.toFixed(2), a: odds.a.toFixed(2) };
+          matched.h_pct = Math.round((ih / sum) * 100);
+          matched.d_pct = Math.round((id / sum) * 100);
+          matched.a_pct = 100 - matched.h_pct - matched.d_pct;
+        }
+        if (matched && mode === 'score' && scoreM) {
+          matched.hg = parseInt(scoreM[1], 10); matched.ag = parseInt(scoreM[2], 10);
+          matched.skor = `${matched.hg} - ${matched.ag}`; matched.status = 'Selesai';
+        }
+        const rec = computeRecommendations(matched, odds, hdcLine, ouLine, score);
+        const record = {
+          id: Date.now() + Math.random(), mode,
+          label: matched ? `${matched.home} vs ${matched.away}` : `${homeRaw} vs ${awayRaw}`,
+          liga: matched ? matched.liga : 'Auto-OCR', matched: !!matched,
+          oddsStr: odds ? `${odds.h.toFixed(2)} / ${odds.d.toFixed(2)} / ${odds.a.toFixed(2)}` : score, ...rec
+        };
+        const idx = OCR_RECORDS.findIndex(r => r.label === record.label);
+        if (idx >= 0) OCR_RECORDS[idx] = record; else OCR_RECORDS.unshift(record);
+        added.push(record);
+      }
+      if (added.length) {
+        saveMatches();
+        saveOcrRecords();
+        const probInp = document.getElementById('prob-analysis-input');
+        if (probInp) probInp.value = buildAutoProbInputFromRecords();
+        syncAutoProbAnalysis(true);
+        refreshAll();
+      }
+      return added;
+    }
+
+    async function handleBatchUpload(event, mode) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const statusEl = document.getElementById(mode === 'odds' ? 'status-batch-odds' : 'status-batch-score');
+      const rawEl = document.getElementById(mode === 'odds' ? 'raw-batch-odds' : 'raw-batch-score');
+      let allText = '';
+      for (let i = 0; i < files.length; i++) {
+        statusEl.textContent = `OCR gambar ${i + 1}/${files.length}: ${files[i].name}...`;
+        const { data: { text } } = await Tesseract.recognize(files[i], 'eng');
+        allText += `\n--- ${files[i].name} ---\n` + text;
+      }
+      rawEl.textContent = allText.trim();
+      const added = parseLinesToRecords(allText, mode);
+      statusEl.innerHTML = `<span class="text-emerald-400">Selesai!</span> ${files.length} gambar diproses, <strong>${added.length} pertandingan</strong> otomatis diupdate &amp; masuk ke <strong>Summary &amp; Rekom</strong>.`;
+      switchTab('ocr-summary');
+    }
+
+    function parseTextBatch() {
+      const txt = document.getElementById('paste-batch-text').value || '';
+      const added = parseLinesToRecords(txt, 'odds');
+      alert(`Diproses ${added.length} baris pertandingan. Cek tab Summary & Rekom.`);
+      switchTab('ocr-summary');
+    }
+
+    function fillExampleProbInput() {
+      const el = document.getElementById('prob-analysis-input');
+      if (!el) return;
+      el.value = `Persija vs Persib\n70% 5% 25%\nHDC -1 (60%) +1 (40%)\nUnder 2.5 70% Over 2.5 30%`;
+    }
+
+    function parseProbBlock(rawText) {
+      const cleaned = (rawText || '').replace(/½/g, '.5');
+      const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (!lines.length) return null;
+
+      let matchLabel = 'Pertandingan';
+      const pairLine = lines.find(l => /\s+(?:vs|-|v)\s+/i.test(l) && !/%/.test(l));
+      if (pairLine) matchLabel = pairLine;
+
+      const joined = cleaned;
+      const pct1x2 = joined.match(/(\d{1,3}(?:[.,]\d+)?)\s*%?\s+(\d{1,3}(?:[.,]\d+)?)\s*%?\s+(\d{1,3}(?:[.,]\d+)?)\s*%/);
+      const hPct = pct1x2 ? parseFloat(pct1x2[1].replace(',', '.')) : null;
+      const dPct = pct1x2 ? parseFloat(pct1x2[2].replace(',', '.')) : null;
+      const aPct = pct1x2 ? parseFloat(pct1x2[3].replace(',', '.')) : null;
+
+      const hdcMatch = joined.match(/hdc\s*([+-]?\d+(?:[.,]\d+)?)\s*\((\d{1,3}(?:[.,]\d+)?)\s*%\)\s*([+-]?\d+(?:[.,]\d+)?)\s*\((\d{1,3}(?:[.,]\d+)?)\s*%\)/i);
+      let hdcInfo = null;
+      if (hdcMatch) {
+        const l1 = hdcMatch[1], p1 = parseFloat(hdcMatch[2]);
+        const l2 = hdcMatch[3], p2 = parseFloat(hdcMatch[4]);
+        const pick = p1 >= p2 ? `HDC ${l1} (${p1}%)` : `HDC ${l2} (${p2}%)`;
+        hdcInfo = { l1, p1, l2, p2, pick };
+      }
+
+      const underM = joined.match(/under\s*(\d+(?:[.,]\d+)?)\s*%?\s*(\d{1,3}(?:[.,]\d+)?)\s*%/i);
+      const overM = joined.match(/over\s*(\d+(?:[.,]\d+)?)\s*%?\s*(\d{1,3}(?:[.,]\d+)?)\s*%/i);
+      let ouInfo = null;
+      if (underM || overM) {
+        const lineVal = (underM && underM[1]) || (overM && overM[1]) || '2.5';
+        const uPct = underM ? parseFloat(underM[2]) : null;
+        const oPct = overM ? parseFloat(overM[2]) : null;
+        let pick = '-';
+        if (uPct !== null && oPct !== null) pick = uPct >= oPct ? `UNDER ${lineVal} (${uPct}%)` : `OVER ${lineVal} (${oPct}%)`;
+        else if (uPct !== null) pick = `UNDER ${lineVal} (${uPct}%)`;
+        else if (oPct !== null) pick = `OVER ${lineVal} (${oPct}%)`;
+        ouInfo = { lineVal, uPct, oPct, pick };
+      }
+
+      const parts = matchLabel.split(/\s+(?:vs|-|v)\s+/i);
+      const home = parts[0] || 'Home', away = parts[1] || 'Away';
+
+      let rec1x2 = '-';
+      let conf = 60;
+      if (hPct !== null && dPct !== null && aPct !== null) {
+        const maxP = Math.max(hPct, dPct, aPct);
+        if (maxP === hPct) rec1x2 = `1 (${home} ${hPct}%)`;
+        else if (maxP === dPct) rec1x2 = `X (Seri ${dPct}%)`;
+        else rec1x2 = `2 (${away} ${aPct}%)`;
+        conf = Math.min(95, Math.max(55, Math.round(maxP)));
+      }
+
+      const edgeNotes = [];
+      if (hPct !== null && aPct !== null) {
+        const gap = Math.abs(hPct - aPct);
+        edgeNotes.push(gap >= 25 ? `Gap 1X2 besar (${gap.toFixed(0)}%)` : `Gap 1X2 ketat (${gap.toFixed(0)}%)`);
+      }
+      if (hdcInfo) {
+        const hGap = Math.abs(hdcInfo.p1 - hdcInfo.p2);
+        edgeNotes.push(`Value HDC condong ke ${hdcInfo.pick} (selisih ${hGap.toFixed(0)}%)`);
+      }
+      if (ouInfo && ouInfo.uPct !== null && ouInfo.oPct !== null) {
+        edgeNotes.push(`Condong ke ${ouInfo.pick} vs Over ${ouInfo.oPct}%`);
+      }
+
+      return {
+        matchLabel, hPct, dPct, aPct, rec1x2, hdcInfo, ouInfo, conf,
+        summaryText: [
+          `=== HASIL ANALISIS PROBABILITAS ===`,
+          `Laga      : ${matchLabel}`,
+          (hPct !== null ? `1X2       : Home ${hPct}% | Seri ${dPct}% | Away ${aPct}%  --> Pick: ${rec1x2}` : null),
+          (hdcInfo ? `HDC       : ${hdcInfo.l1} (${hdcInfo.p1}%) vs ${hdcInfo.l2} (${hdcInfo.p2}%)  --> Pick: ${hdcInfo.pick}` : null),
+          (ouInfo ? `Over/Under: Under ${ouInfo.lineVal} (${ouInfo.uPct ?? '-'}%) vs Over ${ouInfo.lineVal} (${ouInfo.oPct ?? '-'}%)  --> Pick: ${ouInfo.pick}` : null),
+          `Keyakinan : ${conf}%`,
+          `Catatan   : ${edgeNotes.join(' · ') || 'Cek ulang odds & kondisi tim'}`
+        ].filter(Boolean).join('\n')
+      };
+    }
+
+    const AUTO_PROB_KEY = 'liga_eropa_auto_prob_v5';
+    let lastAutoProbSignature = '';
+
+    function buildAutoProbInputFromRecords() {
+      if (!OCR_RECORDS || !OCR_RECORDS.length) return '';
+      return OCR_RECORDS.slice(0, 5).map(r => {
+        const parts = (r.label || 'Pertandingan').split(/\s+vs\s+/i);
+        const h = parts[0] || 'Home', a = parts[1] || 'Away';
+        const baseH = r.rec1x2 && r.rec1x2.startsWith('1') ? 60 : (r.rec1x2 && r.rec1x2.startsWith('2') ? 25 : 45);
+        const baseD = r.rec1x2 && r.rec1x2.startsWith('X') ? 40 : 20;
+        const baseA = Math.max(5, 100 - baseH - baseD);
+        const hdcNum = (r.recHdc && r.recHdc.match(/([+-]?\d+(?:\.\d+)?)/)?.[1]) || '-0.5';
+        const ouLine = (r.recOu && r.recOu.match(/(\d+(?:\.\d+)?)/)?.[1]) || '2.5';
+        const isOver = r.recOu && r.recOu.toUpperCase().startsWith('OVER');
+        const uPct = isOver ? 35 : 65;
+        const oPct = 100 - uPct;
+        return `${h} vs ${a}\n${baseH}% ${baseD}% ${baseA}%\nHDC ${hdcNum} (60%) +0.5 (40%)\nUnder ${ouLine} ${uPct}% Over ${ouLine} ${oPct}%`;
+      }).join('\n---\n');
+    }
+
+    function syncAutoProbAnalysis(force = false) {
+      const inp = document.getElementById('prob-analysis-input');
+      const noteEl = document.getElementById('ocr-summary-note');
+      if (!inp || !noteEl) return;
+
+      const blocks = inp.value.split(/\n---\n/).map(b => b.trim()).filter(Boolean);
+      if (!blocks.length && OCR_RECORDS.length) {
+        inp.value = buildAutoProbInputFromRecords();
+      }
+      const currentBlocks = inp.value.split(/\n---\n/).map(b => b.trim()).filter(Boolean);
+      if (!currentBlocks.length) return;
+
+      const sig = currentBlocks.join('||');
+      if (!force && sig === lastAutoProbSignature) return;
+      lastAutoProbSignature = sig;
+
+      const parsedBlocks = currentBlocks.map(parseProbBlock).filter(Boolean);
+      if (!parsedBlocks.length) return;
+
+      const autoSection = parsedBlocks.map(p => p.summaryText).join('\n\n');
+      const existingNote = (noteEl.value || '').trim();
+      const markerStart = '=== HASIL ANALISIS PROBABILITAS ===';
+      if (!existingNote) {
+        noteEl.value = autoSection;
+      } else if (existingNote.includes(markerStart)) {
+        const firstIdx = existingNote.indexOf(markerStart);
+        const prefix = existingNote.slice(0, firstIdx).trim();
+        noteEl.value = prefix ? (prefix + '\n\n' + autoSection) : autoSection;
+      } else {
+        noteEl.value = existingNote + '\n\n' + autoSection;
+      }
+      localStorage.setItem(AUTO_PROB_KEY, inp.value);
+      saveOcrNote();
+    }
+
+    function runProbAnalysisToNote() {
+      const inp = document.getElementById('prob-analysis-input');
+      const noteEl = document.getElementById('ocr-summary-note');
+      if (!inp || !noteEl) return;
+      const blocks = inp.value.split(/\n---\n/).map(b => b.trim()).filter(Boolean);
+      const parsed = blocks.map(parseProbBlock).filter(Boolean);
+      if (!parsed.length) {
+        alert('Masukkan format pertandingan & probabilitas dulu.');
+        return;
+      }
+      const text = parsed.map(p => p.summaryText).join('\n\n');
+      noteEl.value = noteEl.value.trim() ? (noteEl.value.trim() + '\n\n' + text) : text;
+      localStorage.setItem(AUTO_PROB_KEY, inp.value);
+      saveOcrNote();
+    }
+
+    const OCR_NOTE_KEY = 'liga_eropa_ocr_note_v5';
+    function loadOcrNote() {
+      try { const s = localStorage.getItem(OCR_NOTE_KEY); if (s !== null) return s; } catch (e) {}
+      return '';
+    }
+    function saveOcrNote() {
+      const el = document.getElementById('ocr-summary-note');
+      if (!el) return;
+      localStorage.setItem(OCR_NOTE_KEY, el.value);
+      const st = document.getElementById('note-save-status');
+      if (st) { st.textContent = 'Tersimpan otomatis'; st.className = 'text-[11px] text-emerald-400'; }
+    }
+    function generateAutoNote() {
+      const el = document.getElementById('ocr-summary-note');
+      if (!el) return;
+      if (!OCR_RECORDS.length) {
+        el.value = 'Belum ada hasil OCR batch untuk dirangkum.';
+        saveOcrNote();
+        return;
+      }
+      const lines = OCR_RECORDS.map(r => `- ${r.label} [${r.liga}] | H2H: ${r.h2hLabel || 'No H2H'} | 1X2: ${r.rec1x2} | HDC: ${r.recHdc} | O/U: ${r.recOu} (${r.conf}%)`);
+      el.value = `Summary & Analisis OCR (${OCR_RECORDS.length} laga):\n` + lines.join('\n');
+      saveOcrNote();
+    }
+    function copySummaryAndNote() {
+      const el = document.getElementById('ocr-summary-note');
+      const text = (el && el.value.trim()) ? el.value.trim() : '';
+      if (!text) { generateAutoNote(); }
+      const finalText = document.getElementById('ocr-summary-note').value;
+      navigator.clipboard?.writeText(finalText).then(() => {
+        const st = document.getElementById('note-save-status');
+        if (st) { st.textContent = 'Disalin ke clipboard!'; st.className = 'text-[11px] text-indigo-300'; }
+      }).catch(() => {});
+    }
+
+    function escapeCsvCell(val) {
+      const s = String(val ?? '').replace(/"/g, '""');
+      return `"${s}"`;
+    }
+
+    const BOLA_LEAGUE_LINKS = {
+      'Premier League': 'https://www.bola.com/inggris',
+      'Serie A': 'https://www.bola.com/italia',
+      'La Liga': 'https://www.bola.com/spanyol',
+      'Bundesliga': 'https://www.bola.com/jerman',
+      'Champions League': 'https://www.bola.com/champions',
+      'Europa League': 'https://www.bola.com/europa',
+      'Conference League': 'https://www.bola.com/sepakbola',
+      'Liga 1 Indonesia': 'https://www.bola.com/indonesia'
+    };
+
+    function getBolaRefUrl(liga, home, away) {
+      if (liga && BOLA_LEAGUE_LINKS[liga]) return BOLA_LEAGUE_LINKS[liga];
+      const q = encodeURIComponent(`${home || ''} ${away || ''} statistik starter`.trim());
+      return `https://www.bola.com/search?q=${q}`;
+    }
+
+    function resolveMatchSchedule(label) {
+      const parts = String(label || '').split(/\s+(?:vs|-|v)\s+/i);
+      const hRaw = (parts[0] || '').trim();
+      const aRaw = (parts[1] || '').trim();
+      const m = findBestMatch(hRaw, aRaw);
+      if (!m) return { tanggal: '-', waktu: '-' };
+      return { tanggal: m.tanggal || '-', waktu: m.waktu || '-' };
+    }
+
+    function downloadRekomCsv() {
+      const rows = [];
+      const headers = [
+        'Sumber', 'Tanggal_WIB', 'Jam_WIB', 'Pertandingan', 'Liga', 'Matched', '1X2_atau_Skor',
+        'H2H_Dataset', 'Rekomen_1X2', 'Rekomen_HDC', 'Rekomen_Over_Under', 'Keyakinan_Pct', 'Referensi_Bola_com'
+      ];
+      rows.push(headers.map(escapeCsvCell).join(','));
+
+      if (Array.isArray(OCR_RECORDS) && OCR_RECORDS.length) {
+        for (const r of OCR_RECORDS) {
+          const sched = resolveMatchSchedule(r.label);
+          rows.push([
+            'OCR_BATCH',
+            sched.tanggal,
+            sched.waktu,
+            r.label || '',
+            r.liga || '',
+            r.matched ? 'Ya' : 'Tidak',
+            r.oddsStr || '',
+            r.h2hLabel || 'No H2H',
+            r.rec1x2 || '',
+            r.recHdc || '',
+            r.recOu || '',
+            r.conf ?? '',
+            getBolaRefUrl(r.liga, ...(String(r.label || '').split(/\s+(?:vs|-|v)\s+/i)))
+          ].map(escapeCsvCell).join(','));
+        }
+      }
+
+      const probInp = document.getElementById('prob-analysis-input');
+      const probBlocks = (probInp && probInp.value ? probInp.value : '')
+        .split(/\n---\n/).map(b => b.trim()).filter(Boolean);
+      for (const b of probBlocks) {
+        const p = parseProbBlock(b);
+        if (!p) continue;
+        const sched = resolveMatchSchedule(p.matchLabel);
+        const pctStr = (p.hPct !== null && p.dPct !== null && p.aPct !== null)
+          ? `${p.hPct}% / ${p.dPct}% / ${p.aPct}%` : '-';
+        const hdcStr = p.hdcInfo ? p.hdcInfo.pick : '-';
+        const ouStr = p.ouInfo ? p.ouInfo.pick : '-';
+        rows.push([
+          'PROB_INPUT',
+          sched.tanggal,
+          sched.waktu,
+          p.matchLabel || '',
+          'Input Cepat',
+          sched.tanggal !== '-' ? 'Ya' : '-',
+          pctStr,
+          '-',
+          p.rec1x2 || '',
+          hdcStr,
+          ouStr,
+          p.conf ?? ''
+        ].map(escapeCsvCell).join(','));
+      }
+
+      if (rows.length === 1) {
+        alert('Belum ada data hasil rekomendasi (OCR batch maupun Input Cepat Probabilitas) untuk di-export ke CSV.');
+        return;
+      }
+
+      const bom = '\uFEFF';
+      const blob = new Blob([bom + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `rekomendasi_analisis_${stamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      const st = document.getElementById('note-save-status');
+      if (st) { st.textContent = 'CSV hasil rekomendasi terunduh!'; st.className = 'text-[11px] text-emerald-400'; }
+    }
+
+    function renderOcrSummary() {
+      const total = OCR_RECORDS.length;
+      const matched = OCR_RECORDS.filter(r => r.matched).length;
+      document.getElementById('ocr-kpi-count').textContent = total;
+      document.getElementById('ocr-kpi-matched').textContent = matched;
+      const c1 = { H: 0, D: 0, A: 0 }, cOu = { O: 0, U: 0 };
+      for (const r of OCR_RECORDS) {
+        if (r.rec1x2.startsWith('1')) c1.H++; else if (r.rec1x2.startsWith('X')) c1.D++; else c1.A++;
+        if (r.recOu.startsWith('OVER')) cOu.O++; else cOu.U++;
+      }
+      document.getElementById('ocr-kpi-1x2').textContent = total ? `1:${c1.H} · X:${c1.D} · 2:${c1.A}` : '-';
+      document.getElementById('ocr-kpi-ou').textContent = total ? `Over:${cOu.O} · Under:${cOu.U}` : '-';
+      document.getElementById('ocr-summary-body').innerHTML = OCR_RECORDS.map(r => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-4 py-3"><div class="font-medium text-white">${r.label}</div><div class="text-[11px] text-slate-400">${r.liga} ${r.matched ? '· <span class="text-emerald-400">Matched</span>' : '· <span class="text-amber-400">Unmatched</span>'}</div></td>
+          <td class="px-4 py-3 text-center font-mono text-xs text-slate-300">${r.oddsStr}</td>
+          <td class="px-4 py-3 text-center font-mono text-xs text-slate-300">${r.h2hLabel || 'No H2H'}</td>
+          <td class="px-4 py-3 text-center"><span class="px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800 text-xs font-semibold">${r.rec1x2}</span></td>
+          <td class="px-4 py-3 text-center"><span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 text-xs font-semibold">${r.recHdc}</span></td>
+          <td class="px-4 py-3 text-center"><span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-xs font-semibold">${r.recOu}</span></td>
+          <td class="px-4 py-3 text-center text-xs font-mono text-emerald-300">${r.conf}% <a href="${getBolaRefUrl(r.liga, ...(String(r.label || '').split(/\s+(?:vs|-|v)\s+/i)))}" target="_blank" rel="noopener noreferrer" class="ml-1 text-amber-300 hover:underline font-sans">↗</a></td>
+        </tr>
+      `).join('') || `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Belum ada hasil OCR batch. Upload gambar di tab <strong>Upload Batch OCR</strong>.</td></tr>`;
+      const noteEl = document.getElementById('ocr-summary-note');
+      const probInp = document.getElementById('prob-analysis-input');
+      if (probInp && !probInp.dataset.autoWired) {
+        probInp.dataset.autoWired = '1';
+        const savedProb = localStorage.getItem(AUTO_PROB_KEY);
+        if (savedProb && !probInp.value.trim()) probInp.value = savedProb;
+        probInp.addEventListener('input', () => syncAutoProbAnalysis(false));
+      }
+      if (probInp && !probInp.value.trim() && OCR_RECORDS.length) {
+        probInp.value = buildAutoProbInputFromRecords();
+      }
+      if (noteEl && noteEl.value === '' && loadOcrNote() !== '') {
+        noteEl.value = loadOcrNote();
+      }
+      if (probInp && probInp.value.trim()) {
+        syncAutoProbAnalysis(false);
+      }
+    }
+
+    const GLOBAL_STARTER_LEAGUES = [
+      'Premier League', 'Serie A', 'La Liga', 'Bundesliga',
+      'Champions League', 'Europa League', 'Conference League',
+      'Liga 1 Indonesia', 'MLS', 'Brasileirão Série A', 'Primera División (Argentina)',
+      'J1 League', 'K League 1', 'Saudi Pro League', 'Liga MX', 'Copa Libertadores',
+      'Ligue 1 (Prancis)', 'Eredivisie (Belanda)', 'Belgian Pro League (Belgia)', 'Liga Portugal (Portugal)',
+      'Scottish Premiership', 'Süper Lig (Turki)', 'Austrian Bundesliga', 'Swiss Super League',
+      'Liga Profesional (Argentina)', 'Copa Sudamericana', 'AFC Champions League Elite', 'A-League Men (Australia)'
+    ];
+
+    function inDateWindow(dateStr, mode) {
+      if (!dateStr || mode === 'ALL_DATES') return true;
+      const t = new Date(dateStr + 'T00:00:00').getTime();
+      if (isNaN(t)) return true;
+      const ref = new Date('2026-12-19T00:00:00').getTime();
+      const twoYearsMs = 2 * 365.25 * 24 * 3600 * 1000;
+      if (mode === 'BACK_2Y') return t >= (ref - twoYearsMs) && t <= ref;
+      if (mode === 'FWD_2Y') return t >= ref && t <= (ref + twoYearsMs);
+      return t >= (ref - twoYearsMs) && t <= (ref + twoYearsMs);
+    }
+
+    function exportMatchesJson() {
+      const blob = new Blob([JSON.stringify({ exported_at: '2026-12-19', window: '2024-12-19..2028-12-19', matches: MATCHES }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'matches_global_2y_back_fwd.json';
+      a.click();
+    }
+
+    function importMatchesJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.matches) ? parsed.matches : []);
+          if (!list.length) { alert('Format JSON tidak berisi array matches.'); return; }
+          MATCHES = list;
+          saveMatches();
+          refreshAll();
+          alert(`Berhasil import ${list.length} pertandingan.`);
+        } catch (e) {
+          alert('Gagal parse JSON: ' + e.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function computeSummary() {
+      const dynamicLeagues = Array.from(new Set(MATCHES.map(m => m.liga).filter(Boolean)));
+      const leagues = Array.from(new Set([...GLOBAL_STARTER_LEAGUES, ...dynamicLeagues]));
+      return leagues.map(lg => {
+        const gAll = MATCHES.filter(m => m.liga === lg);
+        const gDone = gAll.filter(m => m.status === 'Selesai');
+        const totalGoals = gDone.reduce((acc, m) => acc + (m.hg || 0) + (m.ag || 0), 0);
+        return { liga: lg, total: gAll.length, selesai: gDone.length, akan_datang: gAll.length - gDone.length, total_gol: totalGoals, rata_gol: gDone.length ? Number((totalGoals / gDone.length).toFixed(2)) : 0, home_win: gDone.filter(m => (m.hg || 0) > (m.ag || 0)).length, draw: gDone.filter(m => (m.hg || 0) === (m.ag || 0)).length, away_win: gDone.filter(m => (m.hg || 0) < (m.ag || 0)).length };
+      });
+    }
+
+    function renderKPIs() {
+      const total = MATCHES.length, done = MATCHES.filter(m => m.status === 'Selesai'), goals = done.reduce((acc, m) => acc + (m.hg || 0) + (m.ag || 0), 0);
+      document.getElementById('kpi-total').textContent = total; document.getElementById('kpi-done').textContent = done.length;
+      document.getElementById('kpi-up').textContent = total - done.length; document.getElementById('kpi-goals').textContent = goals;
+      document.getElementById('kpi-avg').textContent = done.length ? (goals / done.length).toFixed(2) : '0.00';
+    }
+
+    function renderCharts() {
+      const summary = computeSummary(), labels = summary.map(s => s.liga);
+      Object.values(charts).forEach(c => c.destroy());
+      charts.status = new Chart(document.getElementById('chartStatus'), { type: 'bar', data: { labels, datasets: [{ label: 'Selesai', data: summary.map(s => s.selesai), backgroundColor: '#10b981' }, { label: 'Akan Datang', data: summary.map(s => s.akan_datang), backgroundColor: '#f59e0b' }] }, options: { responsive: true, scales: { x: { stacked: true, ticks: { color: '#cbd5e1' }, grid: { display: false } }, y: { stacked: true, ticks: { color: '#cbd5e1' }, grid: { color: '#1e293b' } } }, plugins: { legend: { labels: { color: '#e2e8f0' } } } } });
+      charts.goals = new Chart(document.getElementById('chartGoals'), { type: 'bar', data: { labels, datasets: [{ label: 'Rata-rata Gol/Laga', data: summary.map(s => s.rata_gol), backgroundColor: ['#6366f1', '#38bdf8', '#818cf8', '#0ea5e9', '#f59e0b', '#fb923c', '#34d399'], borderRadius: 6 }] }, options: { responsive: true, scales: { x: { ticks: { color: '#cbd5e1' }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#cbd5e1' }, grid: { color: '#1e293b' } } }, plugins: { legend: { display: false } } } });
+      charts.outcomes = new Chart(document.getElementById('chartOutcomes'), { type: 'bar', data: { labels, datasets: [{ label: 'Menang Tuan Rumah', data: summary.map(s => s.home_win), backgroundColor: '#3b82f6' }, { label: 'Seri', data: summary.map(s => s.draw), backgroundColor: '#64748b' }, { label: 'Menang Tamu', data: summary.map(s => s.away_win), backgroundColor: '#ef4444' }] }, options: { responsive: true, scales: { x: { stacked: true, ticks: { color: '#cbd5e1' }, grid: { display: false } }, y: { stacked: true, ticks: { color: '#cbd5e1' }, grid: { color: '#1e293b' } } }, plugins: { legend: { labels: { color: '#e2e8f0' } } } } });
+    }
+
+    function renderDay(dateStr) {
+      currentDay = dateStr;
+      ['2026-12-19', '2026-12-20', '2026-12-21'].forEach(d => { const btn = document.getElementById('day-' + d); btn.className = (d === dateStr) ? 'day-btn px-4 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white' : 'day-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700'; });
+      const list = MATCHES.filter(m => m.tanggal === dateStr && m.status === 'Akan Datang').sort((a, b) => a.waktu.localeCompare(b.waktu));
+      document.getElementById('day-grid').innerHTML = list.map(m => `
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 hover:border-emerald-500/60 transition">
+          <div class="flex items-center justify-between text-xs text-slate-400"><span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-medium">${m.liga}</span><span>${m.waktu} WIB</span></div>
+          <div class="text-sm font-semibold text-white leading-snug">${m.home} <span class="text-[10px] text-amber-300/90 font-normal">[FIFA ${m.home_fifa.code} #${m.home_fifa.rank}]</span> <span class="text-slate-500 font-normal">vs</span> ${m.away} <span class="text-[10px] text-amber-300/90 font-normal">[FIFA ${m.away_fifa.code} #${m.away_fifa.rank}]</span></div>
+          <div class="space-y-1.5"><div class="flex justify-between text-[11px] font-medium"><span class="text-blue-400">Home ${m.h_pct}%</span><span class="text-slate-400">Seri ${m.d_pct}%</span><span class="text-rose-400">Away ${m.a_pct}%</span></div><div class="w-full h-2.5 rounded-full overflow-hidden flex bg-slate-800"><div style="width:${m.h_pct}%" class="bg-blue-500"></div><div style="width:${m.d_pct}%" class="bg-slate-500"></div><div style="width:${m.a_pct}%" class="bg-rose-500"></div></div></div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500"><span class="truncate">${m.stadion}</span><a href="${getBolaRefUrl(m.liga, m.home, m.away)}" target="_blank" rel="noopener noreferrer" class="text-amber-300 hover:underline shrink-0">Bola.com ↗</a></div>
+        </div>
+      `).join('') || `<div class="col-span-full text-center text-slate-500 py-8">Tidak ada pertandingan terjadwal di tanggal ini.</div>`;
+    }
+
+    function renderTable() {
+      const lg = document.getElementById('filter-league').value, st = document.getElementById('filter-status').value, q = document.getElementById('filter-search').value.toLowerCase();
+      const winMode = (document.getElementById('filter-window') && document.getElementById('filter-window').value) || 'WINDOW_4Y';
+      const filtered = MATCHES.filter(m => (lg === 'ALL' || m.liga === lg) && (st === 'ALL' || m.status === st) && inDateWindow(m.tanggal, winMode) && (!q || m.home.toLowerCase().includes(q) || m.away.toLowerCase().includes(q) || (m.stadion || '').toLowerCase().includes(q)));
+      document.getElementById('table-body').innerHTML = filtered.map(m => `
+        <tr class="hover:bg-slate-800/40"><td class="px-4 py-3 text-xs font-medium text-slate-300">${m.liga}</td><td class="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">${m.tanggal}</td><td class="px-4 py-3 text-xs text-slate-400">${m.waktu}</td><td class="px-4 py-3 font-medium text-white">${m.home} <span class="text-slate-500 font-normal">vs</span> ${m.away}</td><td class="px-4 py-3 text-center font-mono text-xs text-indigo-300">${m.skor}</td><td class="px-4 py-3 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${m.status === 'Selesai' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-amber-950 text-amber-300 border border-amber-800'}">${m.status}</span></td><td class="px-4 py-3 text-xs text-slate-400">${m.stadion} <a href="${getBolaRefUrl(m.liga, m.home, m.away)}" target="_blank" rel="noopener noreferrer" class="ml-1 text-amber-300 hover:underline">Bola.com ↗</a></td></tr>
+      `).join('') || `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Tidak ada pertandingan yang cocok dengan filter.</td></tr>`;
+    }
+
+    function bindTabListeners() {
+      ['overview', '3days', 'upload', 'ocr-summary', 'all'].forEach(t => {
+        const btn = document.getElementById('tab-' + t);
+        if (btn && !btn.dataset.bound) {
+          btn.dataset.bound = '1';
+          btn.addEventListener('click', () => switchTab(t));
+        }
+      });
+    }
+    function refreshAll() { bindTabListeners(); renderKPIs(); renderCharts(); renderDay(currentDay); renderOcrSummary(); renderTable(); }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', refreshAll);
+    } else {
+      refreshAll();
+    }
+  </script>
+</body>
+</html>
